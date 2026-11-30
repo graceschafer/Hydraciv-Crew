@@ -1835,6 +1835,16 @@
     if (j.assignedEmployees && j.assignedEmployees.length){
       html += '<div class="chips" style="margin-top:6px">'+j.assignedEmployees.map(function(n){return '<span class="pill pill-neutral">'+esc(n)+'</span>';}).join("")+'</div>';
     }
+    // Who actually logged the most recent visit, and whether they said they
+    // worked it alone or named someone else onsite — right on the preview
+    // card so this doesn't need opening the job to see. Older logs saved
+    // before "anyone else onsite?" was a required field just skip this line
+    // (see alsoOnsite below).
+    if (latestLog && latestLog.submittedBy){
+      html += '<div class="hint" style="margin-top:4px;">Logged by '+esc(latestLog.submittedBy) +
+        (latestLog.alsoOnsite ? ' &middot; ' + (latestLog.alsoOnsite === ALONE_TEXT ? "Worked alone" : "Worked with " + esc(latestLog.alsoOnsite)) : '') +
+      '</div>';
+    }
     html += '</div>';
     html += '<div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:6px;">';
     if (j.isMerged){ html += '<span class="pill" style="background:var(--amber-soft); color:var(--amber-ink); border:1px solid var(--amber);">Combined job</span>'; }
