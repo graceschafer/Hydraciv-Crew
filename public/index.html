@@ -510,6 +510,13 @@
     // only when turning it ON (taking it back out of his queue stays a
     // plain one-tap toggle, no note needed for that direction).
     sendToDrewOpen: false,
+    // Quick "Add a subcontractor to this job" inline form on the job detail
+    // screen (see renderAddSubToJobForm) — lets Grace note a subcontractor's
+    // visit without leaving the job she's looking at, reusing its venue so
+    // she isn't retyping what's already on screen. Separate busy/msg from
+    // the full Subcontractors-tab form (subJobBusy/subJobMsg) since either
+    // could in principle be mid-submit while the other reopens.
+    addSubToJobOpen: false, addSubToJobBusy: false, addSubToJobMsg: null,
     bulkMergeActive: false, bulkMergeSelected: [], bulkMergeReviewing: false,
     bulkMergeTargetId: null, bulkMergeRenameOverride: null, bulkMergeBusy: false,
     // Set when "Merge jobs" is tapped from a specific day's heading (rather
@@ -2081,6 +2088,15 @@
         } else {
           html += '<button type="button" class="btn btn-outline btn-sm" data-action="open-send-drew">Send to Drew for pricing</button>';
         }
+        // Lets Grace note a subbie's visit (e.g. "Nik worked with Zac
+        // yesterday") straight from the job itself, instead of going to the
+        // Subcontractors tab and re-typing the venue/description there just
+        // to link it back to this same job. See renderAddSubToJobForm.
+        if (state.addSubToJobOpen){
+          html += renderAddSubToJobForm(j);
+        } else {
+          html += '<button type="button" class="btn btn-outline btn-sm" data-action="open-add-sub-to-job">Add a subcontractor to this job</button>';
+        }
         html += '<button type="button" class="btn btn-ghost btn-sm" data-action="start-merge" data-job-id="'+esc(j.id)+'">Merge into another job&hellip;</button>';
         if (j.isMerged){
           html += '<button type="button" class="btn btn-ghost btn-sm" data-action="start-unmerge" data-job-id="'+esc(j.id)+'">Unmerge&hellip;</button>';
@@ -3328,6 +3344,138 @@
     db.collection("materials").doc(id).update({ trashed: false })
       .then(function(){ toast("Restored"); render(); })
       .catch(function(){ toast("Couldn't restore that — try again."); });
+  }
+
+  // Quick inline version of "Log a subcontractor job" (see renderSubcontractors
+  // below) that lives right on the job detail screen instead of the
+  // Subcontractors tab — the venue comes from the job itself, so adding e.g.
+  // "Nik worked with Zac yesterday" is just the subbie's name, date, hours
+  // and (optionally) what they did, not a whole separate job sheet that then
+  // has to be linked back. Reuses the exact same data-seg name/field ids as
+  // the full form (sub-name-input, the "completed" seg, the followup/handoff
+  // fields) so the existing generic wiring — segmented controls, "Not sure
+  // yet"/"Unsure", the name autocomplete — just works unchanged; only one of
+  // the two forms is ever on screen at a time.
+  function renderAddSubToJobForm(j){
+    var html = '<div class="field" style="flex:1 0 100%; margin:10px 0 0;">';
+    if (state.addSubToJobMsg) html += '<div class="msg '+(state.addSubToJobMsg.type==="error"?"msg-error":"msg-success")+'" style="margin-bottom:8px">'+esc(state.addSubToJobMsg.text)+'</div>';
+    html += '<form data-add-sub-to-job-form="'+esc(j.id)+'">';
+    html += field("Subcontractor's name", '<div class="autocomplete-wrap"><input type="text" id="sub-name-input" name="name" placeholder="e.g. Zac" autocomplete="off" required>' +
+      '<div id="sub-name-suggestions" class="autocomplete-list" hidden></div></div>');
+    html += '<div class="row2">';
+    html += field("Date", '<input type="date" name="date" value="'+esc(todayStr())+'" required>');
+    html += field("Hours worked", '<input type="text" name="hours" placeholder="e.g. 6.5" required>');
+    html += '</div>';
+    html += field("What did they do (optional)", '<textarea name="jobDescription" placeholder="Leave blank to just use this job’s own description"></textarea>');
+    html += '<div class="field"><label>Materials cost ($, optional)</label><input type="text" inputmode="decimal" name="materialsCost" placeholder="e.g. 84.50"></div>';
+    html += '<div class="field"><label>Amount charged ($, optional)</label><input type="text" inputmode="decimal" name="amountCharged" placeholder="e.g. 450.00">' +
+      '<p class="hint" style="margin:4px 0 0">What the subcontractor invoiced us for their part.</p></div>';
+    html += '<div class="field"><label>Their status on this job</label><div class="seg" data-seg="completed">' +
+      '<button type="button" data-val="yes" class="on">Completed</button>' +
+      '<button type="button" data-val="no">Not finished</button>' +
+      '<button type="button" data-val="mine">Their part&rsquo;s done</button>' +
+    '</div></div>';
+    html += '<div id="followup-fields" style="display:none">';
+    html += '<div class="field"><label>Estimated return date</label>' +
+      '<input type="date" id="estimated-return-input" name="estimatedReturn">' +
+      '<button type="button" id="return-unsure-btn" class="btn btn-outline btn-sm" style="margin-top:6px">Not sure yet</button>' +
+      '<input type="hidden" name="returnUnsure" value="">' +
+    '</div>';
+    html += field("Work still to do", '<textarea name="remainingWork" placeholder="What\'s left to finish next visit"></textarea>');
+    html += '</div>';
+    html += '<div id="handoff-fields" style="display:none">';
+    html += '<div class="field"><label>Who\'s taking it over?</label>' +
+      '<input type="text" id="handoff-input" name="handoffTo" placeholder="e.g. Charlotte">' +
+      '<button type="button" id="handoff-unsure-btn" class="btn btn-outline btn-sm" style="margin-top:6px">Unsure</button>' +
+      '<input type="hidden" name="handoffUnsure" value="">' +
+    '</div>';
+    html += '</div>';
+    html += '<div style="display:flex; gap:8px; margin-top:8px;">' +
+      '<button type="submit" class="btn btn-primary btn-sm" '+(state.addSubToJobBusy?"disabled":"")+'>'+(state.addSubToJobBusy?"Saving…":"Add subcontractor")+'</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-action="cancel-add-sub-to-job">Cancel</button>' +
+    '</div>';
+    html += '</form></div>';
+    return html;
+  }
+
+  function onSubmitAddSubToJob(e){
+    e.preventDefault();
+    if (!db) return;
+    var f = e.target;
+    var jobId = f.getAttribute("data-add-sub-to-job-form");
+    var job = state.jobs.filter(function(x){ return x.id === jobId; })[0];
+    if (!job) return;
+    var name = f.name.value.trim();
+    var date = f.date.value;
+    var hours = f.hours.value.trim().replace(",", ".");
+    var jobDescription = f.jobDescription.value.trim() || job.jobDescription || "";
+
+    var materialsCostRaw = f.materialsCost.value.trim();
+    var materialsCost = null;
+    if (materialsCostRaw){
+      var mcNum = parseFloat(materialsCostRaw);
+      materialsCost = isNaN(mcNum) ? null : mcNum;
+    }
+    var amtRaw = f.amountCharged.value.trim();
+    var parsedAmt = parseFloat(amtRaw);
+    var amountCharged = (amtRaw === "" || isNaN(parsedAmt)) ? null : Math.round(parsedAmt * 100) / 100;
+
+    // Same status/follow-up/handoff reading as the full sub-job form
+    // (onSubmitSubJob) — scoped to this form (e.target) rather than a fixed
+    // id, since this one has no stable id of its own to query by.
+    var jobStatusOn = f.querySelector('[data-seg="completed"] .on');
+    var jobStatusVal = jobStatusOn ? jobStatusOn.getAttribute("data-val") : "yes";
+    var completed = jobStatusVal === "yes";
+    var crewDone = jobStatusVal === "mine";
+    var estimatedReturn = (jobStatusVal === "no" && f.estimatedReturn) ? f.estimatedReturn.value : "";
+    var returnUnsure = (jobStatusVal === "no" && f.returnUnsure) ? f.returnUnsure.value === "1" : false;
+    var remainingWork = (jobStatusVal === "no" && f.remainingWork) ? f.remainingWork.value.trim() : "";
+    var handoffTo = f.handoffTo ? f.handoffTo.value.trim() : "";
+    var handoffUnsure = f.handoffUnsure ? f.handoffUnsure.value === "1" : false;
+
+    if (!name || !date || !hours){
+      state.addSubToJobMsg = {type:"error", text:"Add their name, the date and hours at least."};
+      render(); return;
+    }
+
+    state.addSubToJobBusy = true; state.addSubToJobMsg = null; render();
+
+    var now = new Date().toISOString();
+    // Same shape as addSubJobLog in onSubmitSubJob — employees stays empty
+    // (isSubcontractorEntry:true covers that in firestore.rules) so this
+    // never gets mistaken for crew hours, but it shows up everywhere a
+    // job's logged visits already show (timeline, Drew's pricing screen,
+    // materials total) since it's just another job-logs entry on this job.
+    db.collection("job-logs").add({
+      jobId: jobId, venue: job.venue, date: date, hours: hours,
+      jobDescription: jobDescription, employees: [],
+      submittedBy: name + " (subcontractor)",
+      materialsCost: materialsCost, isSubcontractorEntry: true,
+      completed: completed, crewDone: crewDone,
+      estimatedReturn: completed ? "" : estimatedReturn, returnUnsure: completed ? false : returnUnsure,
+      remainingWork: completed ? "" : remainingWork,
+      handoffTo: crewDone && !handoffUnsure ? handoffTo : "", handoffUnsure: crewDone ? handoffUnsure : false,
+      submittedAt: now, trashed: false,
+    }).then(function(){
+      return db.collection("jobs").doc(jobId).update({ open: !completed, lastUpdatedAt: now });
+    }).then(function(){
+      // Mirrors the standalone form's own subcontractor-jobs entry (see
+      // onSubmitSubJob) so Zac still shows up on the Subcontractors tab's
+      // name list and $ total, already linked to this job.
+      return db.collection("subcontractor-jobs").add({
+        name: name, venue: job.venue, jobDescription: jobDescription, date: date,
+        amountCharged: amountCharged, createdBy: (state.session && state.session.name) || "",
+        createdAt: new Date().toISOString(), linkedJobId: jobId,
+      });
+    }).then(function(){
+      state.addSubToJobBusy = false; state.addSubToJobOpen = false;
+      toast("Added " + name + " to this job");
+      render();
+    }).catch(function(){
+      state.addSubToJobBusy = false;
+      state.addSubToJobMsg = {type:"error", text:"Couldn't save that — try again."};
+      render();
+    });
   }
 
   // ---------- Subcontractors: outside people who do work for us but aren't
@@ -4861,7 +5009,7 @@
   // ---------- events ----------
   function bindEvents(){
     root.querySelectorAll("[data-tab]").forEach(function(b){ b.addEventListener("click", function(){
-      state.activeTab=b.getAttribute("data-tab"); state.logView="list"; state.editLogId=null; state.editLeaveId=null; state.editingJobId=null; state.viewingJobId=null; state.drewPricingView=false; state.sendToDrewOpen=false; state.groupJobBrowseOpen=false;
+      state.activeTab=b.getAttribute("data-tab"); state.logView="list"; state.editLogId=null; state.editLeaveId=null; state.editingJobId=null; state.viewingJobId=null; state.drewPricingView=false; state.sendToDrewOpen=false; state.addSubToJobOpen=false; state.groupJobBrowseOpen=false;
       state.quoteDetailView=false; state.drewQuotingView=false; state.quoteFormOpen=false; state.editingQuoteId=null; state.quoteFormMsg=null; state.quoteDeclineConfirmId=null;
       state.bulkMergeActive=false; state.bulkMergeSelected=[]; state.bulkMergeReviewing=false;
       state.bulkMergeTargetId=null; state.bulkMergeRenameOverride=null; state.bulkMergeDateKey=null;
@@ -5202,7 +5350,7 @@
       // further in, not backing out, so the original card shouldn't get
       // overwritten.
       if (!state.viewingJobId) returnToJobId = b.getAttribute("data-view-job");
-      state.viewingJobId = b.getAttribute("data-view-job"); state.drewPricingView = false; state.jobActionsOpen = false; state.openLogActionsId = null; state.editingLogMaterialsCostId = null; state.editingLogDateId = null; state.editingPricingNoteId = null; state.movingLogId = null; state.sendToDrewOpen = false;
+      state.viewingJobId = b.getAttribute("data-view-job"); state.drewPricingView = false; state.jobActionsOpen = false; state.openLogActionsId = null; state.editingLogMaterialsCostId = null; state.editingLogDateId = null; state.editingPricingNoteId = null; state.movingLogId = null; state.sendToDrewOpen = false; state.addSubToJobOpen = false;
       state.quoteDetailView = false; state.drewQuotingView = false;
       render();
     }); });
@@ -5216,7 +5364,7 @@
     var closeJobDetailBtn = root.querySelector('[data-action="close-job-detail"]');
     if (closeJobDetailBtn) closeJobDetailBtn.addEventListener("click", function(){
       state.viewingJobId=null; state.editingJobId=null; state.jobActionsOpen=false; state.openLogActionsId=null; state.editingLogMaterialsCostId=null; state.editingLogDateId=null; state.editingPricingNoteId=null; state.movingLogId=null;
-      state.drewPricingView=false; state.drewSaving=false; state.drewSaved=false; state.drewPriceMsg=null; state.sendToDrewOpen=false;
+      state.drewPricingView=false; state.drewSaving=false; state.drewSaved=false; state.drewPriceMsg=null; state.sendToDrewOpen=false; state.addSubToJobOpen=false;
       state.quoteDetailView=false; state.drewQuotingView=false; state.drewQuoteSaving=false; state.drewQuoteSaved=false; state.drewQuotePriceMsg=null; state.quoteDeclineConfirmId=null;
       render();
       // A raw pixel scroll position didn't reliably survive the swap back
@@ -5288,6 +5436,13 @@
       var noteInput = document.getElementById("send-to-drew-note");
       sendJobToDrew(confirmSendDrewBtn.getAttribute("data-job-id"), noteInput ? noteInput.value : "");
     });
+
+    var openAddSubToJobBtn = root.querySelector('[data-action="open-add-sub-to-job"]');
+    if (openAddSubToJobBtn) openAddSubToJobBtn.addEventListener("click", function(){ state.addSubToJobOpen = true; state.addSubToJobMsg = null; render(); });
+    var cancelAddSubToJobBtn = root.querySelector('[data-action="cancel-add-sub-to-job"]');
+    if (cancelAddSubToJobBtn) cancelAddSubToJobBtn.addEventListener("click", function(){ state.addSubToJobOpen = false; state.addSubToJobMsg = null; render(); });
+    var addSubToJobForm = root.querySelector('[data-add-sub-to-job-form]');
+    if (addSubToJobForm) addSubToJobForm.addEventListener("submit", onSubmitAddSubToJob);
 
     root.querySelectorAll("[data-ts-week]").forEach(function(b){ b.addEventListener("click", function(){ state.tsWeekOffset += parseInt(b.getAttribute("data-ts-week"),10); render(); }); });
     var openAdminLeaveBtn = root.querySelector('[data-action="open-admin-leave"]');
