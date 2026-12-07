@@ -6760,32 +6760,42 @@
         render();
       }, onListenerError);
 
-      db.collection("jobs").orderBy("createdAt","desc").limit(500).onSnapshot(function(snap){
+      // No .limit() on any of these: these used to be capped (jobs at 500,
+      // the rest at 1000), ordered newest-created-first, so once a
+      // collection grew past its cap, the OLDEST docs silently stopped
+      // loading into the app at all — not deleted, just invisible
+      // everywhere, including Trash. That's exactly what happened to a
+      // $9,560 Rye hotel job from September: still sat untouched in
+      // Firestore the whole time, it just aged past the 500-job cutoff as
+      // newer jobs kept getting created, and vanished from every tab. Since
+      // an open, unpriced or unpaid job must never disappear just for being
+      // old, every collection here now loads in full.
+      db.collection("jobs").orderBy("createdAt","desc").onSnapshot(function(snap){
         state.jobs = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
 
-      db.collection("job-logs").orderBy("submittedAt","desc").limit(1000).onSnapshot(function(snap){
+      db.collection("job-logs").orderBy("submittedAt","desc").onSnapshot(function(snap){
         state.jobLogs = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
 
-      db.collection("leave-logs").orderBy("createdAt","desc").limit(1000).onSnapshot(function(snap){
+      db.collection("leave-logs").orderBy("createdAt","desc").onSnapshot(function(snap){
         state.leaveLogs = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
 
-      db.collection("subcontractor-jobs").orderBy("createdAt","desc").limit(1000).onSnapshot(function(snap){
+      db.collection("subcontractor-jobs").orderBy("createdAt","desc").onSnapshot(function(snap){
         state.subcontractorJobs = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
 
-      db.collection("materials").orderBy("createdAt","desc").limit(1000).onSnapshot(function(snap){
+      db.collection("materials").orderBy("createdAt","desc").onSnapshot(function(snap){
         state.materials = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
 
-      db.collection("schedule").orderBy("createdAt","desc").limit(1000).onSnapshot(function(snap){
+      db.collection("schedule").orderBy("createdAt","desc").onSnapshot(function(snap){
         state.schedule = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
         render();
       }, onListenerError);
